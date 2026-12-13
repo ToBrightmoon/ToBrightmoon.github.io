@@ -1,0 +1,341 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover"><title>从贝叶斯滤波到卡尔曼平滑（RTS） | ToBrightMoon的计算机世界</title><meta name="author" content="ToBrightMoon"><meta name="copyright" content="ToBrightMoon"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="#ffffff"><meta name="description" content="本文承接前两篇《从贝叶斯滤波到线性卡尔曼滤波》《从贝叶斯滤波到拓展卡尔曼滤波》，继续在同一套贝叶斯框架下讨论：当拿到整段观测序列后，如何反过来修正每个时刻的估计，得到卡尔曼平滑器（RTS）。推导仍参考希莫-萨日伽的《贝叶斯滤波与平滑》。  从滤波到平滑前两篇解决的问题都是滤波（filtering）：在时刻 $k$，只用「过去与现在」的观测 $\mathbf{y}_{1:k}$ 估计当前状态，即求">
+<meta property="og:type" content="article">
+<meta property="og:title" content="从贝叶斯滤波到卡尔曼平滑（RTS）">
+<meta property="og:url" content="https://tobrightmoon.github.io/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/index.html">
+<meta property="og:site_name" content="ToBrightMoon的计算机世界">
+<meta property="og:description" content="本文承接前两篇《从贝叶斯滤波到线性卡尔曼滤波》《从贝叶斯滤波到拓展卡尔曼滤波》，继续在同一套贝叶斯框架下讨论：当拿到整段观测序列后，如何反过来修正每个时刻的估计，得到卡尔曼平滑器（RTS）。推导仍参考希莫-萨日伽的《贝叶斯滤波与平滑》。  从滤波到平滑前两篇解决的问题都是滤波（filtering）：在时刻 $k$，只用「过去与现在」的观测 $\mathbf{y}_{1:k}$ 估计当前状态，即求">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://tobrightmoon.github.io/images/cover/bayes.png">
+<meta property="article:published_time" content="2026-08-24T16:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-13T09:40:33.472Z">
+<meta property="article:author" content="ToBrightMoon">
+<meta property="article:tag" content="卡尔曼滤波">
+<meta property="article:tag" content="平滑">
+<meta property="article:tag" content="RTS">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://tobrightmoon.github.io/images/cover/bayes.png"><script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "从贝叶斯滤波到卡尔曼平滑（RTS）",
+  "url": "https://tobrightmoon.github.io/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/",
+  "image": "https://tobrightmoon.github.io/images/cover/bayes.png",
+  "datePublished": "2026-08-24T16:00:00.000Z",
+  "dateModified": "2026-12-13T09:40:33.472Z",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "ToBrightMoon",
+      "url": "https://tobrightmoon.github.io"
+    }
+  ]
+}</script><link rel="shortcut icon" href="/images/cpp.png"><link rel="canonical" href="https://tobrightmoon.github.io/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/index.html"><link rel="preconnect" href="//cdn.jsdelivr.net"/><link rel="preconnect" href="//busuanzi.ibruce.info"/><link rel="stylesheet" href="/css/index.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css"><script>
+    (() => {
+      
+    const saveToLocal = {
+      set: (key, value, ttl) => {
+        if (!ttl) return
+        const expiry = Date.now() + ttl * 86400000
+        localStorage.setItem(key, JSON.stringify({ value, expiry }))
+      },
+      get: key => {
+        const itemStr = localStorage.getItem(key)
+        if (!itemStr) return undefined
+        const { value, expiry } = JSON.parse(itemStr)
+        if (Date.now() > expiry) {
+          localStorage.removeItem(key)
+          return undefined
+        }
+        return value
+      }
+    }
+
+    window.btf = {
+      saveToLocal,
+      getScript: (url, attr = {}) => new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = url
+        script.async = true
+        Object.entries(attr).forEach(([key, val]) => script.setAttribute(key, val))
+        script.onload = script.onreadystatechange = () => {
+          if (!script.readyState || /loaded|complete/.test(script.readyState)) resolve()
+        }
+        script.onerror = reject
+        document.head.appendChild(script)
+      }),
+      getCSS: (url, id) => new Promise((resolve, reject) => {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = url
+        if (id) link.id = id
+        link.onload = link.onreadystatechange = () => {
+          if (!link.readyState || /loaded|complete/.test(link.readyState)) resolve()
+        }
+        link.onerror = reject
+        document.head.appendChild(link)
+      }),
+      addGlobalFn: (key, fn, name = false, parent = window) => {
+        if (!false && key.startsWith('pjax')) return
+        const globalFn = parent.globalFn || {}
+        globalFn[key] = globalFn[key] || {}
+        globalFn[key][name || Object.keys(globalFn[key]).length] = fn
+        parent.globalFn = globalFn
+      }
+    }
+  
+      
+      const activateDarkMode = () => {
+        document.documentElement.setAttribute('data-theme', 'dark')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0d0d0d')
+        }
+      }
+      const activateLightMode = () => {
+        document.documentElement.setAttribute('data-theme', 'light')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#ffffff')
+        }
+      }
+
+      btf.activateDarkMode = activateDarkMode
+      btf.activateLightMode = activateLightMode
+
+      const theme = saveToLocal.get('theme')
+    
+          theme === 'dark' ? activateDarkMode() : theme === 'light' ? activateLightMode() : null
+        
+      
+      const asideStatus = saveToLocal.get('aside-status')
+      if (asideStatus !== undefined) {
+        document.documentElement.classList.toggle('hide-aside', asideStatus === 'hide')
+      }
+    
+      
+    const detectApple = () => {
+      if (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)) {
+        document.documentElement.classList.add('apple')
+      }
+    }
+    detectApple()
+  
+    })()
+  </script><script>const GLOBAL_CONFIG = {
+  root: '/',
+  algolia: undefined,
+  localSearch: undefined,
+  translate: undefined,
+  highlight: {"plugin":"highlight.js","highlightCopy":true,"highlightLang":true,"highlightHeightLimit":false,"highlightFullpage":false,"highlightMacStyle":true},
+  copy: {
+    success: '复制成功',
+    error: '复制失败',
+    noSupport: '浏览器不支持'
+  },
+  relativeDate: {
+    homepage: false,
+    post: false
+  },
+  runtime: '',
+  dateSuffix: {
+    just: '刚刚',
+    min: '分钟前',
+    hour: '小时前',
+    day: '天前',
+    month: '个月前'
+  },
+  copyright: undefined,
+  lightbox: 'null',
+  Snackbar: undefined,
+  infinitegrid: {
+    js: 'https://cdn.jsdelivr.net/npm/@egjs/infinitegrid/dist/infinitegrid.min.js',
+    buttonText: '加载更多'
+  },
+  isPhotoFigcaption: false,
+  islazyloadPlugin: false,
+  isAnchor: false,
+  percent: {
+    toc: true,
+    rightside: false,
+  },
+  autoDarkmode: false
+}</script><script id="config-diff">var GLOBAL_CONFIG_SITE = {
+  title: '从贝叶斯滤波到卡尔曼平滑（RTS）',
+  isHighlightShrink: false,
+  isToc: true,
+  pageType: 'post'
+}</script><meta name="generator" content="Hexo 7.3.0"></head><body><div class="post" id="body-wrap"><header class="post-bg" id="page-header" style="background-image: url(/images/cover/bayes.png);"><nav id="nav"><span id="blog-info"><a class="nav-site-title" href="/"><img class="site-icon" src="/images/cpp.png" alt="Logo"><span class="site-name">ToBrightMoon的计算机世界</span></a><a class="nav-page-title" href="/"><span class="site-name">从贝叶斯滤波到卡尔曼平滑（RTS）</span><span class="site-name"><i class="fa-solid fa-circle-arrow-left"></i><span>  返回首页</span></span></a></span><div id="menus"></div></nav><div id="post-info"><h1 class="post-title">从贝叶斯滤波到卡尔曼平滑（RTS）</h1><div id="post-meta"><div class="meta-firstline"><span class="post-meta-date"><i class="far fa-calendar-alt fa-fw post-meta-icon"></i><span class="post-meta-label">发表于</span><time class="post-meta-date-created" datetime="2026-08-24T16:00:00.000Z" title="发表于 2026-08-25 00:00:00">2026-08-25</time><span class="post-meta-separator">|</span><i class="fas fa-history fa-fw post-meta-icon"></i><span class="post-meta-label">更新于</span><time class="post-meta-date-updated" datetime="2026-12-13T09:40:33.472Z" title="更新于 2026-12-13 17:40:33">2026-12-13</time></span><span class="post-meta-categories"><span class="post-meta-separator">|</span><i class="fas fa-inbox fa-fw post-meta-icon"></i><a class="post-meta-categories" href="/categories/%E8%B4%9D%E5%8F%B6%E6%96%AF%E6%BB%A4%E6%B3%A2/">贝叶斯滤波</a><i class="fas fa-angle-right post-meta-separator"></i><i class="fas fa-inbox fa-fw post-meta-icon"></i><a class="post-meta-categories" href="/categories/%E8%B4%9D%E5%8F%B6%E6%96%AF%E6%BB%A4%E6%B3%A2/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/">状态估计</a></span></div><div class="meta-secondline"><span class="post-meta-separator">|</span><span class="post-meta-pv-cv" id="" data-flag-title=""><i class="far fa-eye fa-fw post-meta-icon"></i><span class="post-meta-label">浏览量:</span><span id="busuanzi_value_page_pv"><i class="fa-solid fa-spinner fa-spin"></i></span></span></div></div></div></header><main class="layout" id="content-inner"><div id="post"><article class="container post-content" id="article-container"><blockquote>
+<p>本文承接前两篇《从贝叶斯滤波到线性卡尔曼滤波》《从贝叶斯滤波到拓展卡尔曼滤波》，继续在同一套贝叶斯框架下讨论：当拿到<strong>整段观测序列</strong>后，如何反过来修正每个时刻的估计，得到卡尔曼平滑器（RTS）。推导仍参考希莫-萨日伽的《贝叶斯滤波与平滑》。</p>
+</blockquote>
+<h2 id="从滤波到平滑"><a href="#从滤波到平滑" class="headerlink" title="从滤波到平滑"></a>从滤波到平滑</h2><p>前两篇解决的问题都是<strong>滤波（filtering）</strong>：在时刻 $k$，只用「过去与现在」的观测 $\mathbf{y}_{1:k}$ 估计当前状态，即求</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})<br>$$</p>
+<p>滤波是<strong>因果的（causal）</strong>、在线的——只能用到已经发生的观测。</p>
+<p><strong>平滑（smoothing）</strong>则不同：给定一整段观测 $\mathbf{y}_{1:T}$（$T$ 为总时长），估计序列中<strong>每一个时刻</strong>的状态。也就是对每个 $k \le T$，求</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>\tag{1}<br>$$</p>
+<p>平滑是<strong>非因果的（non-causal）</strong>、离线的：估计 $k$ 时刻状态时，连它之后的观测 $\mathbf{y}_{k+1:T}$ 也一起用上。多出来的「未来信息」能进一步压缩状态的不确定性，所以平滑通常比滤波更准。</p>
+<p>与滤波一样，平滑也可以写成贝叶斯递归。区别在于方向：滤波沿时间<strong>向前</strong>（$k-1 \to k$），平滑沿时间<strong>向后</strong>（$k+1 \to k$）。</p>
+<p>把式 (1) 对 $\mathbf{x}_{k+1}$ 边缘化，再按链式法则拆开：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>&#x3D; \int p(\mathbf{x}<em>k, \mathbf{x}</em>{k+1} \mid \mathbf{y}<em>{1:T}) , d\mathbf{x}</em>{k+1}<br>$$</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>&#x3D; \int p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}<em>{1:T}) , p(\mathbf{x}</em>{k+1} \mid \mathbf{y}<em>{1:T}) , d\mathbf{x}</em>{k+1}<br>$$</p>
+<p>由<strong>马尔可夫性</strong>：给定 $\mathbf{x}<em>{k+1}$ 后，未来观测 $\mathbf{y}</em>{k+1:T}$ 不再提供关于 $\mathbf{x}_k$ 的额外信息，即</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}<em>{1:T})<br>&#x3D; p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}</em>{1:k})<br>$$</p>
+<p>于是得到平滑的核心递推：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>&#x3D; \int<br>\underbrace{p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}<em>{1:k})}</em>{\text{反向条件密度}},<br>\underbrace{p(\mathbf{x}<em>{k+1} \mid \mathbf{y}</em>{1:T})}<em>{\text{下一时刻平滑分布}}<br>, d\mathbf{x}</em>{k+1}<br>\tag{2}<br>$$</p>
+<p>这个递推里，$p(\mathbf{x}<em>{k+1} \mid \mathbf{y}</em>{1:T})$ 是从后往前已经求出的平滑分布；真正要算的是两件事：</p>
+<ol>
+<li><strong>反向条件密度</strong> $p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}_{1:k})$ —— 给定 $k+1$ 时刻状态与到 $k$ 为止的观测，对 $k$ 时刻状态的反向条件；</li>
+<li>式 (2) 中的<strong>积分（边缘化）</strong>。</li>
+</ol>
+<p>在<strong>线性系统 + 高斯噪声</strong>假设下，这两步都能用前两篇那套「两个高斯定理」闭式算出来，结果就是 <strong>RTS 平滑器</strong>（Rauch–Tung–Striebel smoother）。</p>
+<h2 id="预备：仍然需要那两个定理"><a href="#预备：仍然需要那两个定理" class="headerlink" title="预备：仍然需要那两个定理"></a>预备：仍然需要那两个定理</h2><p>前两篇给出的两个高斯分布定理仍是核心工具，这里复述结论，便于对照。</p>
+<h3 id="定理-1：边缘-条件-Rightarrow-联合"><a href="#定理-1：边缘-条件-Rightarrow-联合" class="headerlink" title="定理 1：边缘 + 条件 $\Rightarrow$ 联合"></a>定理 1：边缘 + 条件 $\Rightarrow$ 联合</h3><p>若 $\mathbf{X} \sim \mathcal{N}(\mathbf{m},, \mathbf{P})$，且<br>$\mathbf{y} \mid \mathbf{X} \sim \mathcal{N}(\mathbf{H}\mathbf{X} + \mathbf{u},, \mathbf{R})$，则</p>
+<p>$$<br>\begin{pmatrix} \mathbf{X} \ \mathbf{y} \end{pmatrix}<br>\sim \mathcal{N}!\left(<br>\begin{pmatrix} \mathbf{m} \ \mathbf{H}\mathbf{m} + \mathbf{u} \end{pmatrix},;<br>\begin{pmatrix}<br>\mathbf{P} &amp; \mathbf{P}\mathbf{H}^\top \<br>\mathbf{H}\mathbf{P} &amp; \mathbf{H}\mathbf{P}\mathbf{H}^\top + \mathbf{R}<br>\end{pmatrix}<br>\right)<br>\tag{3}<br>$$</p>
+<p>前提仍是：<strong>条件均值必须对 $\mathbf{X}$ 线性</strong>。平滑递推能不能闭式做，关键就看反向条件密度是否满足这一点。</p>
+<h3 id="定理-2：联合-Rightarrow-条件"><a href="#定理-2：联合-Rightarrow-条件" class="headerlink" title="定理 2：联合 $\Rightarrow$ 条件"></a>定理 2：联合 $\Rightarrow$ 条件</h3><p>若联合为分块形式</p>
+<p>$$<br>\begin{pmatrix} \mathbf{X} \ \mathbf{y} \end{pmatrix}<br>\sim \mathcal{N}!\left(<br>\begin{pmatrix} \mathbf{a} \ \mathbf{b} \end{pmatrix},;<br>\begin{pmatrix}<br>\mathbf{A} &amp; \mathbf{C} \<br>\mathbf{C}^\top &amp; \mathbf{B}<br>\end{pmatrix}<br>\right)<br>\tag{4}<br>$$</p>
+<p>则</p>
+<p>$$<br>\mathbf{X} \mid \mathbf{y}<br>\sim \mathcal{N}!\left(<br>\mathbf{a} + \mathbf{C}\mathbf{B}^{-1}(\mathbf{y} - \mathbf{b}),;<br>\mathbf{A} - \mathbf{C}\mathbf{B}^{-1}\mathbf{C}^\top<br>\right)<br>\tag{5}<br>$$</p>
+<blockquote>
+<p>RTS 不引入任何新定理，它只是把这两个定理<strong>换一个方向</strong>再用一遍：  <br>定理 1 造出「反向联合」，定理 2 从中切出「反向条件」，最后再回到定理 1 完成边缘化。</p>
+</blockquote>
+<hr>
+<h2 id="问题定义"><a href="#问题定义" class="headerlink" title="问题定义"></a>问题定义</h2><p>沿用前两篇的线性高斯系统。</p>
+<p><strong>状态方程（过程模型）</strong>：</p>
+<p>$$<br>\mathbf{x}_{k+1} &#x3D; \mathbf{A}_k,\mathbf{x}_k + \mathbf{w}_k,<br>\qquad<br>\mathbf{w}_k \sim \mathcal{N}(\mathbf{0},, \mathbf{Q}_k)<br>\tag{6}<br>$$</p>
+<p><strong>观测方程（测量模型）</strong>：</p>
+<p>$$<br>\mathbf{y}_k &#x3D; \mathbf{H}_k,\mathbf{x}_k + \mathbf{v}_k,<br>\qquad<br>\mathbf{v}_k \sim \mathcal{N}(\mathbf{0},, \mathbf{R}_k)<br>\tag{7}<br>$$</p>
+<p><strong>目标</strong>：给定整段观测 $\mathbf{y}_{1:T}$，求每个时刻的平滑分布</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T}), \qquad k &#x3D; 1, \dots, T<br>\tag{8}<br>$$</p>
+<p>由前两篇的滤波结果，前向卡尔曼滤波已经为每个时刻算出了（这里把它们当作已知输入）：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})<br>&#x3D; \mathcal{N}(\mathbf{m}_k,, \mathbf{P}_k)<br>\qquad\text{—— 滤波后验}<br>\tag{9}<br>$$</p>
+<p>$$<br>p(\mathbf{x}<em>{k+1} \mid \mathbf{y}</em>{1:k})<br>&#x3D; \mathcal{N}(\mathbf{m}<em>{k+1}^-,, \mathbf{P}</em>{k+1}^-)<br>\qquad\text{—— 预测分布}<br>\tag{10}<br>$$</p>
+<p>其中预测均值与协方差为</p>
+<p>$$<br>\mathbf{m}_{k+1}^- &#x3D; \mathbf{A}_k,\mathbf{m}<em>k,<br>\qquad<br>\mathbf{P}</em>{k+1}^- &#x3D; \mathbf{A}_k,\mathbf{P}_k,\mathbf{A}_k^\top + \mathbf{Q}_k<br>\tag{11}<br>$$</p>
+<p>RTS 的输入正是这些前向滤波的中间量 ${\mathbf{m}_k, \mathbf{P}_k, \mathbf{m}_k^-, \mathbf{P}_k^-}$，因此平滑必须<strong>先跑一遍滤波</strong>，把中间量存下来。</p>
+<hr>
+<h2 id="推导总思路"><a href="#推导总思路" class="headerlink" title="推导总思路"></a>推导总思路</h2><p>整体分四步：前向滤波 + 反向三步。</p>
+<p>$$<br>\boxed{<br>\begin{aligned}<br>\text{Step 1} &amp;\quad \text{前向滤波：得到 } \mathbf{m}_k,\ \mathbf{P}_k,\ \mathbf{m}<em>k^-,\ \mathbf{P}<em>k^- \<br>\text{Step 2} &amp;\quad \text{反向联合：} p(\mathbf{x}<em>k, \mathbf{x}</em>{k+1} \mid \mathbf{y}</em>{1:k}) \quad\text{（定理 1）} \<br>\text{Step 3} &amp;\quad \text{反向条件：} p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}</em>{1:k}) \quad\text{（定理 2，得平滑增益 } \mathbf{G}_k \text{）} \<br>\text{Step 4} &amp;\quad \text{平滑递推：边缘化得 } p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T}) \quad\text{（再定理 1）}<br>\end{aligned}<br>}<br>$$</p>
+<p>核心等式链：</p>
+<p>$$<br>\begin{aligned}<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>&amp;\Leftarrow \text{定理 1（边缘化）}<br>&amp;&amp;\leftarrow \Bigl(p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}<em>{1:k}),;<br>p(\mathbf{x}</em>{k+1} \mid \mathbf{y}<em>{1:T})\Bigr) \[2pt]<br>p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}</em>{1:k})<br>&amp;\Leftarrow \text{定理 2（条件）}<br>&amp;&amp;\leftarrow p(\mathbf{x}<em>k, \mathbf{x}</em>{k+1} \mid \mathbf{y}<em>{1:k}) \[2pt]<br>p(\mathbf{x}<em>k, \mathbf{x}</em>{k+1} \mid \mathbf{y}</em>{1:k})<br>&amp;\Leftarrow \text{定理 1（联合）}<br>&amp;&amp;\leftarrow \Bigl(p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k}),;<br>p(\mathbf{x}_{k+1} \mid \mathbf{x}_k)\Bigr)<br>\end{aligned}<br>\tag{12}<br>$$</p>
+<p>与 LKF 的差别可以一句话说清：</p>
+<blockquote>
+<p>滤波里，定理 1 的「条件方向」是状态 $\to$ 观测，切出的是 $p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})$；  <br>平滑里，先把联合换成「相邻两时刻状态」，再<strong>反着条件</strong>：从 $\mathbf{x}_{k+1}$ 反推 $\mathbf{x}_k$。</p>
+</blockquote>
+<hr>
+<h2 id="第一步：前向滤波（回顾）"><a href="#第一步：前向滤波（回顾）" class="headerlink" title="第一步：前向滤波（回顾）"></a>第一步：前向滤波（回顾）</h2><p>这一步不是新推导，只是把前两篇的结果收进来。前向卡尔曼滤波沿 $k &#x3D; 1, \dots, T$ 依次算出：</p>
+<p>$$<br>\mathbf{m}<em>k^- &#x3D; \mathbf{A}</em>{k-1},\mathbf{m}<em>{k-1},<br>\qquad<br>\mathbf{P}<em>k^- &#x3D; \mathbf{A}</em>{k-1},\mathbf{P}</em>{k-1},\mathbf{A}<em>{k-1}^\top + \mathbf{Q}</em>{k-1}<br>\tag{13}<br>$$</p>
+<p>$$<br>\mathbf{S}_k &#x3D; \mathbf{H}_k \mathbf{P}_k^- \mathbf{H}_k^\top + \mathbf{R}_k,<br>\qquad<br>\mathbf{K}_k &#x3D; \mathbf{P}_k^- \mathbf{H}_k^\top \mathbf{S}_k^{-1}<br>\tag{14}<br>$$</p>
+<p>$$<br>\mathbf{m}_k &#x3D; \mathbf{m}_k^- + \mathbf{K}_k (\mathbf{y}_k - \mathbf{H}_k \mathbf{m}_k^-),<br>\qquad<br>\mathbf{P}_k &#x3D; \mathbf{P}_k^- - \mathbf{K}_k \mathbf{H}_k \mathbf{P}_k^-<br>\tag{15}<br>$$</p>
+<p>把每一时刻的 $\mathbf{m}_k, \mathbf{P}_k, \mathbf{m}_k^-, \mathbf{P}_k^-$ 都存下来，供反向递推使用。</p>
+<hr>
+<h2 id="第二步：构造反向联合分布"><a href="#第二步：构造反向联合分布" class="headerlink" title="第二步：构造反向联合分布"></a>第二步：构造反向联合分布</h2><p>反向条件密度 $p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}_{1:k})$ 不能凭空得到，先构造 $(\mathbf{x}<em>k, \mathbf{x}</em>{k+1})$ 的联合。</p>
+<p>由链式法则与马尔可夫性：</p>
+<p>$$<br>p(\mathbf{x}<em>k, \mathbf{x}</em>{k+1} \mid \mathbf{y}<em>{1:k})<br>&#x3D; p(\mathbf{x}</em>{k+1} \mid \mathbf{x}<em>k, \mathbf{y}</em>{1:k}),<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})<br>&#x3D; p(\mathbf{x}_{k+1} \mid \mathbf{x}_k),<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})<br>\tag{16}<br>$$</p>
+<p>两个输入都是高斯：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k}) &#x3D; \mathcal{N}(\mathbf{m}_k,, \mathbf{P}_k)<br>\tag{17}<br>$$</p>
+<p>$$<br>p(\mathbf{x}_{k+1} \mid \mathbf{x}_k) &#x3D; \mathcal{N}(\mathbf{A}_k \mathbf{x}_k,, \mathbf{Q}_k)<br>\tag{18}<br>$$</p>
+<p>把 $\mathbf{x}<em>k$ 看作 $\mathbf{X}$，$\mathbf{x}</em>{k+1} \mid \mathbf{x}_k$ 看作 $\mathbf{y} \mid \mathbf{X}$（此处 $\mathbf{H} &#x3D; \mathbf{A}_k$，$\mathbf{u} &#x3D; \mathbf{0}$，$\mathbf{R} &#x3D; \mathbf{Q}_k$），应用<strong>定理 1</strong>得联合：</p>
+<p>$$<br>\begin{pmatrix} \mathbf{x}<em>k \ \mathbf{x}</em>{k+1} \end{pmatrix}<br>\Bigg| \mathbf{y}_{1:k}<br>\sim \mathcal{N}!\left(<br>\begin{pmatrix} \mathbf{m}_k \ \mathbf{A}_k \mathbf{m}_k \end{pmatrix},;<br>\begin{pmatrix}<br>\mathbf{P}_k &amp; \mathbf{P}_k \mathbf{A}_k^\top \<br>\mathbf{A}_k \mathbf{P}_k &amp; \mathbf{A}_k \mathbf{P}_k \mathbf{A}_k^\top + \mathbf{Q}_k<br>\end{pmatrix}<br>\right)<br>\tag{19}<br>$$</p>
+<p>对照式 (11) 的预测 $\mathbf{m}_{k+1}^- &#x3D; \mathbf{A}_k \mathbf{m}<em>k$、$\mathbf{P}</em>{k+1}^- &#x3D; \mathbf{A}_k \mathbf{P}_k \mathbf{A}_k^\top + \mathbf{Q}_k$，式 (19) 可简写为：</p>
+<p>$$<br>\begin{pmatrix} \mathbf{x}<em>k \ \mathbf{x}</em>{k+1} \end{pmatrix}<br>\Bigg| \mathbf{y}_{1:k}<br>\sim \mathcal{N}!\left(<br>\begin{pmatrix} \mathbf{m}<em>k \ \mathbf{m}</em>{k+1}^- \end{pmatrix},;<br>\begin{pmatrix}<br>\mathbf{P}_k &amp; \mathbf{P}_k \mathbf{A}_k^\top \<br>\mathbf{A}_k \mathbf{P}<em>k &amp; \mathbf{P}</em>{k+1}^-<br>\end{pmatrix}<br>\right)<br>\tag{20}<br>$$</p>
+<blockquote>
+<p>这个联合正是前向预测步里出现过的那个联合，只是现在我们要<strong>换方向读它</strong>：不是边缘出 $\mathbf{x}<em>{k+1}$，而是条件于 $\mathbf{x}</em>{k+1}$ 反推 $\mathbf{x}_k$。</p>
+</blockquote>
+<hr>
+<h2 id="第三步：反向条件（平滑增益）"><a href="#第三步：反向条件（平滑增益）" class="headerlink" title="第三步：反向条件（平滑增益）"></a>第三步：反向条件（平滑增益）</h2><p>对式 (20) 应用<strong>定理 2</strong>，对应参数为：</p>
+<p>$$<br>\mathbf{a} &#x3D; \mathbf{m}<em>k,\quad<br>\mathbf{A} &#x3D; \mathbf{P}<em>k,\quad<br>\mathbf{b} &#x3D; \mathbf{m}</em>{k+1}^-,\quad<br>\mathbf{B} &#x3D; \mathbf{P}</em>{k+1}^-,\quad<br>\mathbf{C} &#x3D; \mathbf{P}_k \mathbf{A}_k^\top<br>\tag{21}<br>$$</p>
+<p>把 $\mathbf{x}_{k+1}$ 当作观测 $\mathbf{y}$ 来条件，得<strong>反向条件密度</strong>：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}_{1:k})<br>&#x3D; \mathcal{N}!\left(<br>\mathbf{m}<em>k + \mathbf{G}<em>k,(\mathbf{x}</em>{k+1} - \mathbf{m}</em>{k+1}^-),;<br>\mathbf{P}_k - \mathbf{G}<em>k \mathbf{P}</em>{k+1}^- \mathbf{G}_k^\top<br>\right)<br>\tag{22}<br>$$</p>
+<p>其中<strong>平滑增益</strong>：</p>
+<p>$$<br>\boxed{<br>\mathbf{G}_k \triangleq \mathbf{P}_k \mathbf{A}<em>k^\top \left(\mathbf{P}</em>{k+1}^-\right)^{-1}<br>}<br>\tag{23}<br>$$</p>
+<p>式 (22) 的条件均值对 $\mathbf{x}_{k+1}$ 是<strong>线性</strong>的：</p>
+<p>$$<br>\mathbf{m}<em>k + \mathbf{G}<em>k,(\mathbf{x}</em>{k+1} - \mathbf{m}</em>{k+1}^-)<br>&#x3D; \mathbf{G}<em>k \mathbf{x}</em>{k+1} + \bigl(\mathbf{m}_k - \mathbf{G}<em>k \mathbf{m}</em>{k+1}^-\bigr)<br>\tag{24}<br>$$</p>
+<p>这正是定理 1 要求的「线性条件均值」形式——它保证了接下来的平滑递推（式 (2) 的积分）能继续套定理 1 闭式求解。</p>
+<hr>
+<h2 id="第四步：平滑递推（边缘化）"><a href="#第四步：平滑递推（边缘化）" class="headerlink" title="第四步：平滑递推（边缘化）"></a>第四步：平滑递推（边缘化）</h2><p>回到核心递推式 (2)。现在两个输入都齐了：</p>
+<ul>
+<li>反向条件密度（式 (22)）：条件均值线性于 $\mathbf{x}_{k+1}$，系数为 $\mathbf{G}_k$；</li>
+<li>下一时刻平滑分布（从后往前已求出）：</li>
+</ul>
+<p>$$<br>p(\mathbf{x}<em>{k+1} \mid \mathbf{y}</em>{1:T}) &#x3D; \mathcal{N}(\mathbf{m}<em>{k+1}^s,, \mathbf{P}</em>{k+1}^s)<br>\tag{25}<br>$$</p>
+<p>再次应用<strong>定理 1</strong>，这次把 $\mathbf{x}_{k+1}$ 看作 $\mathbf{X}$，$\mathbf{x}_k$ 看作 $\mathbf{y}$，对应参数为：</p>
+<p>$$<br>\mathbf{m} &#x3D; \mathbf{m}<em>{k+1}^s,\quad<br>\mathbf{P} &#x3D; \mathbf{P}</em>{k+1}^s,\quad<br>\mathbf{H} &#x3D; \mathbf{G}_k,\quad<br>\mathbf{u} &#x3D; \mathbf{m}_k - \mathbf{G}<em>k \mathbf{m}</em>{k+1}^-,\quad<br>\mathbf{R} &#x3D; \mathbf{P}_k - \mathbf{G}<em>k \mathbf{P}</em>{k+1}^- \mathbf{G}_k^\top<br>\tag{26}<br>$$</p>
+<p>联合中 $\mathbf{x}_k$（即 $\mathbf{y}$）的边缘，就是 $k$ 时刻的<strong>平滑分布</strong>：</p>
+<p>$$<br>p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T}) &#x3D; \mathcal{N}(\mathbf{m}_k^s,, \mathbf{P}_k^s)<br>\tag{27}<br>$$</p>
+<h3 id="平滑均值"><a href="#平滑均值" class="headerlink" title="平滑均值"></a>平滑均值</h3><p>边缘均值 &#x3D; $\mathbf{H}\mathbf{m} + \mathbf{u}$：</p>
+<p>$$<br>\mathbf{m}_k^s<br>&#x3D; \mathbf{G}<em>k \mathbf{m}</em>{k+1}^s + \mathbf{m}_k - \mathbf{G}<em>k \mathbf{m}</em>{k+1}^-<br>$$</p>
+<p>$$<br>\boxed{<br>\mathbf{m}_k^s &#x3D; \mathbf{m}<em>k + \mathbf{G}<em>k \left(\mathbf{m}</em>{k+1}^s - \mathbf{m}</em>{k+1}^-\right)<br>}<br>\tag{28}<br>$$</p>
+<p>其中 $\mathbf{m}<em>{k+1}^s - \mathbf{m}</em>{k+1}^-$ 可以看作反向递推里的「新息」：未来信息带来的修正量。</p>
+<h3 id="平滑协方差"><a href="#平滑协方差" class="headerlink" title="平滑协方差"></a>平滑协方差</h3><p>边缘协方差 &#x3D; $\mathbf{H}\mathbf{P}\mathbf{H}^\top + \mathbf{R}$：</p>
+<p>$$<br>\mathbf{P}_k^s<br>&#x3D; \mathbf{G}<em>k \mathbf{P}</em>{k+1}^s \mathbf{G}_k^\top + \mathbf{P}_k - \mathbf{G}<em>k \mathbf{P}</em>{k+1}^- \mathbf{G}_k^\top<br>$$</p>
+<p>$$<br>\boxed{<br>\mathbf{P}_k^s &#x3D; \mathbf{P}<em>k + \mathbf{G}<em>k \left(\mathbf{P}</em>{k+1}^s - \mathbf{P}</em>{k+1}^-\right) \mathbf{G}_k^\top<br>}<br>\tag{29}<br>$$</p>
+<p>这就是 RTS 平滑器的<strong>反向步</strong>。递推从 $k &#x3D; T$ 开始（此时没有未来信息，平滑退化为滤波）：</p>
+<p>$$<br>\mathbf{m}_T^s &#x3D; \mathbf{m}_T,<br>\qquad<br>\mathbf{P}_T^s &#x3D; \mathbf{P}_T<br>\tag{30}<br>$$</p>
+<p>然后沿 $k &#x3D; T-1, \dots, 1$ 反向依次算出所有 $\mathbf{m}_k^s, \mathbf{P}_k^s$。</p>
+<hr>
+<h2 id="写成标准-RTS-形式"><a href="#写成标准-RTS-形式" class="headerlink" title="写成标准 RTS 形式"></a>写成标准 RTS 形式</h2><h3 id="Algorithm-Rauch–Tung–Striebel-Smoother-RTS"><a href="#Algorithm-Rauch–Tung–Striebel-Smoother-RTS" class="headerlink" title="Algorithm: Rauch–Tung–Striebel Smoother (RTS)"></a>Algorithm: Rauch–Tung–Striebel Smoother (RTS)</h3><p><strong>输入</strong>：前向滤波存下的 ${\mathbf{m}_k, \mathbf{P}_k, \mathbf{m}_k^-, \mathbf{P}<em>k^-}</em>{k&#x3D;1}^{T}$</p>
+<hr>
+<p><strong>① 前向（Kalman Filter）</strong>：沿 $k &#x3D; 1, \dots, T$ 依次执行式 (13)–(15)，并保存中间量。</p>
+<hr>
+<p><strong>② 反向（Backward &#x2F; Smoothing）</strong>：初始化</p>
+<p>$$<br>\mathbf{m}_T^s &#x3D; \mathbf{m}_T,<br>\qquad<br>\mathbf{P}_T^s &#x3D; \mathbf{P}_T<br>\tag{31}<br>$$</p>
+<p>对 $k &#x3D; T-1, \dots, 1$：</p>
+<p>$$<br>\mathbf{G}_k &#x3D; \mathbf{P}_k \mathbf{A}<em>k^\top \left(\mathbf{P}</em>{k+1}^-\right)^{-1}<br>\qquad\text{（平滑增益）}<br>\tag{32}<br>$$</p>
+<p>$$<br>\mathbf{m}_k^s &#x3D; \mathbf{m}<em>k + \mathbf{G}<em>k \left(\mathbf{m}</em>{k+1}^s - \mathbf{m}</em>{k+1}^-\right)<br>\qquad\text{（平滑均值）}<br>\tag{33}<br>$$</p>
+<p>$$<br>\mathbf{P}_k^s &#x3D; \mathbf{P}<em>k + \mathbf{G}<em>k \left(\mathbf{P}</em>{k+1}^s - \mathbf{P}</em>{k+1}^-\right) \mathbf{G}_k^\top<br>\qquad\text{（平滑协方差）}<br>\tag{34}<br>$$</p>
+<hr>
+<p><strong>输出</strong>：所有时刻的平滑估计 ${\mathbf{m}_k^s, \mathbf{P}<em>k^s}</em>{k&#x3D;1}^{T}$</p>
+<hr>
+<h3 id="完整算法框图（一行流）"><a href="#完整算法框图（一行流）" class="headerlink" title="完整算法框图（一行流）"></a>完整算法框图（一行流）</h3><p>$$<br>\boxed{<br>\begin{aligned}<br>&amp;\text{Forward:}\quad<br>\mathbf{m}<em>k^- &#x3D; \mathbf{A}</em>{k-1}\mathbf{m}<em>{k-1},;<br>\mathbf{P}<em>k^- &#x3D; \mathbf{A}</em>{k-1}\mathbf{P}</em>{k-1}\mathbf{A}<em>{k-1}^\top + \mathbf{Q}</em>{k-1},;<br>\mathbf{K}_k &#x3D; \mathbf{P}_k^-\mathbf{H}_k^\top(\mathbf{H}_k\mathbf{P}_k^-\mathbf{H}_k^\top + \mathbf{R}_k)^{-1},; \[2pt]<br>&amp;\qquad\qquad;;<br>\mathbf{m}_k &#x3D; \mathbf{m}_k^- + \mathbf{K}_k(\mathbf{y}_k - \mathbf{H}_k\mathbf{m}_k^-),;<br>\mathbf{P}_k &#x3D; (\mathbf{I} - \mathbf{K}_k\mathbf{H}_k)\mathbf{P}_k^- \[6pt]<br>&amp;\text{Backward:}\quad<br>\mathbf{G}_k &#x3D; \mathbf{P}_k\mathbf{A}<em>k^\top(\mathbf{P}</em>{k+1}^-)^{-1},;<br>\mathbf{m}_k^s &#x3D; \mathbf{m}<em>k + \mathbf{G}<em>k(\mathbf{m}</em>{k+1}^s - \mathbf{m}</em>{k+1}^-),; \[2pt]<br>&amp;\qquad\qquad;;<br>\mathbf{P}_k^s &#x3D; \mathbf{P}<em>k + \mathbf{G}<em>k(\mathbf{P}</em>{k+1}^s - \mathbf{P}</em>{k+1}^-)\mathbf{G}_k^\top<br>\end{aligned}<br>}<br>\tag{35}<br>$$</p>
+<hr>
+<h2 id="小结与直觉"><a href="#小结与直觉" class="headerlink" title="小结与直觉"></a>小结与直觉</h2><h3 id="因果链要分清"><a href="#因果链要分清" class="headerlink" title="因果链要分清"></a>因果链要分清</h3><p>滤波依赖的方向是「状态 $\to$ 观测」，平滑把它反过来：</p>
+<p>$$<br>\begin{aligned}<br>&amp;\text{滤波：} &amp;&amp;\text{定理 1（联合）} \to \text{定理 2（条件于观测）} &amp;&amp;\Rightarrow p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k}) \<br>&amp;\text{平滑：} &amp;&amp;\text{定理 1（相邻状态联合）} \to \text{定理 2（条件于未来状态）} \to \text{定理 1（边缘化）} &amp;&amp;\Rightarrow p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})<br>\end{aligned}<br>$$</p>
+<h3 id="和滤波差在哪里"><a href="#和滤波差在哪里" class="headerlink" title="和滤波差在哪里"></a>和滤波差在哪里</h3><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>Kalman Filter</th>
+<th>RTS Smoother</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>目标分布</td>
+<td>$p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:k})$</td>
+<td>$p(\mathbf{x}<em>k \mid \mathbf{y}</em>{1:T})$</td>
+</tr>
+<tr>
+<td>信息方向</td>
+<td>因果，只用过去与现在</td>
+<td>非因果，用整段观测</td>
+</tr>
+<tr>
+<td>增益</td>
+<td>卡尔曼增益 $\mathbf{K}_k$</td>
+<td>平滑增益 $\mathbf{G}_k$</td>
+</tr>
+<tr>
+<td>新息</td>
+<td>$\mathbf{y}_k - \mathbf{H}_k \mathbf{m}_k^-$</td>
+<td>$\mathbf{m}<em>{k+1}^s - \mathbf{m}</em>{k+1}^-$</td>
+</tr>
+<tr>
+<td>计算方向</td>
+<td>向前</td>
+<td>先向前滤波，再向后平滑</td>
+</tr>
+<tr>
+<td>精确性</td>
+<td>线性高斯下精确</td>
+<td>线性高斯下精确</td>
+</tr>
+</tbody></table>
+<h3 id="几个直觉"><a href="#几个直觉" class="headerlink" title="几个直觉"></a>几个直觉</h3><p><strong>平滑增益 $\mathbf{G}_k$ 的物理意义</strong></p>
+<p>$\mathbf{G}_k &#x3D; \mathbf{P}_k \mathbf{A}<em>k^\top (\mathbf{P}</em>{k+1}^-)^{-1}$ 描述「$k+1$ 时刻的新息如何回流修正 $k$ 时刻」。它由滤波协方差 $\mathbf{P}_k$、转移矩阵 $\mathbf{A}<em>k$ 和预测协方差 $\mathbf{P}</em>{k+1}^-$ 共同决定，衡量相邻两个时刻状态之间的统计相关性强度。</p>
+<p><strong>平滑均值是「滤波 + 未来修正」</strong></p>
+<p>$\mathbf{m}_k^s &#x3D; \mathbf{m}<em>k + \mathbf{G}<em>k(\mathbf{m}</em>{k+1}^s - \mathbf{m}</em>{k+1}^-)$：先取滤波估计 $\mathbf{m}<em>k$，再沿 $\mathbf{G}<em>k$ 方向补上未来平滑结果相对预测的偏差。若未来信息没带来任何修正（$\mathbf{m}</em>{k+1}^s &#x3D; \mathbf{m}</em>{k+1}^-$），平滑就退化为滤波。</p>
+<p><strong>协方差只减不增</strong></p>
+<p>$\mathbf{P}<em>k^s &#x3D; \mathbf{P}<em>k + \mathbf{G}<em>k(\mathbf{P}</em>{k+1}^s - \mathbf{P}</em>{k+1}^-) \mathbf{G}<em>k^\top$。因为 $\mathbf{P}</em>{k+1}^s \le \mathbf{P}</em>{k+1}^-$（平滑协方差不大于预测协方差），括号项半负定，所以 $\mathbf{P}_k^s \le \mathbf{P}_k$：平滑后的不确定性<strong>不大于</strong>滤波后的不确定性，未来信息确实「只增不减」地压缩了误差。</p>
+<p><strong>贝叶斯视角下的定位</strong></p>
+<p>$$<br>\text{贝叶斯反向递归}<br>;\xrightarrow{\text{定理 1 造反向联合}};<br>\text{相邻状态联合}<br>;\xrightarrow{\text{定理 2 切反向条件}};<br>p(\mathbf{x}<em>k \mid \mathbf{x}</em>{k+1}, \mathbf{y}_{1:k})<br>;\xrightarrow{\text{定理 1 边缘化}};<br>\text{RTS}<br>$$</p>
+<p>前两篇都在算「给定过去与现在，现在是什么」；本篇在算「给定整段观测，每一刻是什么」。三篇共用同一套两个高斯定理，只是方向与切入点的组合不同。</p>
+<blockquote>
+<p>如果这篇推导对你有帮助，欢迎点赞收藏。<br>后续可能继续写：无迹卡尔曼滤波（UKF）、误差状态卡尔曼滤波（ESKF），以及平滑的非线性推广（如 EKF&#x2F;UKF 平滑、Rauch–Tung–Striebel 的误差状态形式）。</p>
+</blockquote>
+</article><div class="post-copyright"><div class="post-copyright__author"><span class="post-copyright-meta"><i class="fas fa-circle-user fa-fw"></i>文章作者: </span><span class="post-copyright-info"><a href="https://tobrightmoon.github.io">ToBrightMoon</a></span></div><div class="post-copyright__type"><span class="post-copyright-meta"><i class="fas fa-square-arrow-up-right fa-fw"></i>文章链接: </span><span class="post-copyright-info"><a href="https://tobrightmoon.github.io/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/">https://tobrightmoon.github.io/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/</a></span></div><div class="post-copyright__notice"><span class="post-copyright-meta"><i class="fas fa-circle-exclamation fa-fw"></i>版权声明: </span><span class="post-copyright-info">本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a> 许可协议。转载请注明来源 <a href="https://tobrightmoon.github.io" target="_blank">ToBrightMoon的计算机世界</a>！</span></div></div><div class="tag_share"><div class="post-meta__tag-list"><a class="post-meta__tags" href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/">卡尔曼滤波</a><a class="post-meta__tags" href="/tags/%E5%B9%B3%E6%BB%91/">平滑</a><a class="post-meta__tags" href="/tags/RTS/">RTS</a></div><div class="post-share"><div class="social-share" data-image="/images/cover/bayes.png" data-sites="facebook,twitter,wechat,weibo,qq"></div><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/css/share.min.css" media="print" onload="this.media='all'"><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/js/social-share.min.js" defer></script></div></div><nav class="pagination-post" id="pagination"><a class="pagination-related" href="/2026/12/12/fast-lio/01.%20%E7%94%A8%E8%BD%AE%E9%80%9F%E9%87%8C%E7%A8%8B%E8%AE%A1%E5%A2%9E%E5%BC%BA%20Fast-LIO%EF%BC%9A%E9%80%80%E5%8C%96%E6%A3%80%E9%AA%8C%E3%80%81%E9%80%9F%E5%BA%A6%E8%9E%8D%E5%90%88%E4%B8%8E%E4%BD%8D%E5%A7%BF%E8%BD%AF%E7%BA%A6%E6%9D%9F/" title="用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束"><img class="cover" src="/images/fast-lio/fast_lio_cover.png" onerror="onerror=null;src='/img/404.jpg'" alt="cover of previous post"><div class="info"><div class="info-1"><div class="info-item-1">上一篇</div><div class="info-item-2">用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束</div></div><div class="info-2"><div class="info-item-1">最近在惯性–激光 SLAM 的工程实践中，遇到激光退化和误匹配导致的定位丢失。最终用轮式里程计把问题压住了，把方案和推导记在这里。  1. 方案概览在尽量不改 Fast-LIO 主骨架（IMU 预测 → 去畸变 → 点面 IESKF）的前提下，做了三件事：  退化检验：只对点面信息阵的平移块做特征值分解，在弱方向上加入拉回预测的软先验，避免滤波器过度自信。 轮速速度紧耦合：在两次 IMU 预测之间，用 body 系轮速做序贯量测更新；χ² 门控打滑&#x2F;野值，并用冷启动软门限避免「(P) 离谱时正确轮速进不去」。 点面 + 里程计相对位姿的联合约束：在同一轮 IESKF 信息更新里，把轮速相对位姿残差叠进点面的 (H,b)，限制整包激光不要离轮速增量太远。   2. 为什么会飞：传感器本身能力就存在局限定位飞掉，本质是：现有融合没有把可用传感器的信息吃干净；或者，在退化场景下，单靠激光本身就不完备。 而退化场景就是激光的能力本身不完备的最好的例子。 退化场景里，激光沿某些方向几乎不可观——怎么平移，点面代价都差不多。轮式机器人最自然的补丁就是轮速里程计。我们用的是 Fast...</div></div></div></a><a class="pagination-related" href="/2026/07/31/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E6%8B%93%E5%B1%95%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到拓展卡尔曼滤波"><img class="cover" src="/images/cover/bayes.png" onerror="onerror=null;src='/img/404.jpg'" alt="cover of next post"><div class="info text-right"><div class="info-1"><div class="info-item-1">下一篇</div><div class="info-item-2">从贝叶斯滤波到拓展卡尔曼滤波</div></div><div class="info-2"><div class="info-item-1"> 本文承接上一篇《从贝叶斯滤波到线性卡尔曼滤波》，继续在贝叶斯滤波框架下讨论：当系统变为非线性时，如何通过一阶线性化得到拓展卡尔曼滤波（EKF）。推导仍参考希莫-萨日伽的《贝叶斯滤波与平滑》。  从线性到非线性上一篇已经说明：在线性系统 + 高斯噪声假设下，贝叶斯滤波的解析解就是线性卡尔曼滤波（LKF）。 回忆一下那条推导链真正依赖什么。贝叶斯滤波本身只给出递归骨架： $$p(\mathbf{x}k \mid \mathbf{y}{1:k})\propto p(\mathbf{y}_k \mid \mathbf{x}_k), p(\mathbf{x}k \mid \mathbf{y}{1:k-1})\tag{1}$$ 而要把式 (1) 算成闭式高斯递推，上一篇用的是：  预测：用上一时刻后验 $p(\mathbf{x}{k-1} \mid \mathbf{y}{1:k-1})$ 与状态转移密度 $p(\mathbf{x}k \mid \mathbf{x}{k-1})$，经定理 1 得到联合，再边缘化出预测； 更新：用预测与量测密度 $p(\mathbf{y}_k \mid \ma...</div></div></div></a></nav><div class="relatedPosts"><div class="headline"><i class="fas fa-thumbs-up fa-fw"></i><span>相关推荐</span></div><div class="relatedPosts-list"><a class="pagination-related" href="/2026/07/10/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到线性卡尔曼滤波"><img class="cover" src="/images/cover/bayes.png" alt="cover"><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-07-11</div><div class="info-item-2">从贝叶斯滤波到线性卡尔曼滤波</div></div><div class="info-2"><div class="info-item-1"> 本文是自己学习卡尔曼滤波的推导，推导过程参考 希莫-萨日伽的《贝叶斯滤波与平滑》这本书  从贝叶斯出发卡尔曼滤波器通常被介绍为一组「预测—更新」公式，并且具有很多推导方式，本文就是通过贝叶斯滤波框架的推导过程。 在线性系统 + 高斯噪声假设下，贝叶斯滤波可以得到的解析解就是卡尔曼滤波。 $$p(\mathbf{x}k \mid \mathbf{y}{1:k}) \propto p(\mathbf{y}_k \mid \mathbf{x}_k), p(\mathbf{x}k \mid \mathbf{y}{1:k-1})\tag{1}$$ 如果「所有分布都是高斯」，整个推导就归结为：  高斯 × 高斯 $\Rightarrow$ 还是高斯（联合） 高斯联合 $\Rightarrow$ 条件 $\Rightarrow$ 还是高斯（后验）  下面两个定理就是这套推导的核心工具。 预备：两个高斯分布定理定理 1：边缘 + 条件 $\Rightarrow$ 联合已知：  边缘分布：$\mathbf{X} \sim \mathcal{N}(\mathbf{m}, \mathbf{P})$ ...</div></div></div></a><a class="pagination-related" href="/2026/07/31/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E6%8B%93%E5%B1%95%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到拓展卡尔曼滤波"><img class="cover" src="/images/cover/bayes.png" alt="cover"><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-08-01</div><div class="info-item-2">从贝叶斯滤波到拓展卡尔曼滤波</div></div><div class="info-2"><div class="info-item-1"> 本文承接上一篇《从贝叶斯滤波到线性卡尔曼滤波》，继续在贝叶斯滤波框架下讨论：当系统变为非线性时，如何通过一阶线性化得到拓展卡尔曼滤波（EKF）。推导仍参考希莫-萨日伽的《贝叶斯滤波与平滑》。  从线性到非线性上一篇已经说明：在线性系统 + 高斯噪声假设下，贝叶斯滤波的解析解就是线性卡尔曼滤波（LKF）。 回忆一下那条推导链真正依赖什么。贝叶斯滤波本身只给出递归骨架： $$p(\mathbf{x}k \mid \mathbf{y}{1:k})\propto p(\mathbf{y}_k \mid \mathbf{x}_k), p(\mathbf{x}k \mid \mathbf{y}{1:k-1})\tag{1}$$ 而要把式 (1) 算成闭式高斯递推，上一篇用的是：  预测：用上一时刻后验 $p(\mathbf{x}{k-1} \mid \mathbf{y}{1:k-1})$ 与状态转移密度 $p(\mathbf{x}k \mid \mathbf{x}{k-1})$，经定理 1 得到联合，再边缘化出预测； 更新：用预测与量测密度 $p(\mathbf{y}_k \mid \ma...</div></div></div></a></div></div></div><div class="aside-content" id="aside-content"><div class="card-widget card-info text-center"><div class="avatar-img"><img src="/images/avatar.png" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="author-info-name">ToBrightMoon</div><div class="author-info-description">记录我的开发与成长，分享自己在计算机世界的点点滴滴</div><div class="site-data"><a href="/archives/"><div class="headline">文章</div><div class="length-num">48</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">23</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">21</div></a></div><a id="card-info-btn" target="_blank" rel="noopener" href="https://github.com/ToBrightmoon"><i class="fab fa-github"></i><span>Follow Me</span></a><div class="card-info-social-icons"><a class="social-icon" href="https://github.com/ToBrightmoon" target="_blank" title="Github"><i class="fab fa-github" style="color: #24292e;"></i></a><a class="social-icon" href="https://www.zhihu.com/people/meng-zhong-ren-5-90" target="_blank" title="知乎"><i class="fab fa-zhihu" style="color: #24292e;"></i></a></div></div><div class="card-widget card-announcement"><div class="item-headline"><i class="fas fa-bullhorn fa-shake"></i><span>公告</span></div><div class="announcement_content">个人博客</div></div><div class="sticky_layout"><div class="card-widget" id="card-toc"><div class="item-headline"><i class="fas fa-stream"></i><span>目录</span><span class="toc-percentage"></span></div><div class="toc-content"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BB%8E%E6%BB%A4%E6%B3%A2%E5%88%B0%E5%B9%B3%E6%BB%91"><span class="toc-number">1.</span> <span class="toc-text">从滤波到平滑</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E9%A2%84%E5%A4%87%EF%BC%9A%E4%BB%8D%E7%84%B6%E9%9C%80%E8%A6%81%E9%82%A3%E4%B8%A4%E4%B8%AA%E5%AE%9A%E7%90%86"><span class="toc-number">2.</span> <span class="toc-text">预备：仍然需要那两个定理</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%AE%9A%E7%90%86-1%EF%BC%9A%E8%BE%B9%E7%BC%98-%E6%9D%A1%E4%BB%B6-Rightarrow-%E8%81%94%E5%90%88"><span class="toc-number">2.1.</span> <span class="toc-text">定理 1：边缘 + 条件 $\Rightarrow$ 联合</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%AE%9A%E7%90%86-2%EF%BC%9A%E8%81%94%E5%90%88-Rightarrow-%E6%9D%A1%E4%BB%B6"><span class="toc-number">2.2.</span> <span class="toc-text">定理 2：联合 $\Rightarrow$ 条件</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E9%97%AE%E9%A2%98%E5%AE%9A%E4%B9%89"><span class="toc-number">3.</span> <span class="toc-text">问题定义</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%8E%A8%E5%AF%BC%E6%80%BB%E6%80%9D%E8%B7%AF"><span class="toc-number">4.</span> <span class="toc-text">推导总思路</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%B8%80%E6%AD%A5%EF%BC%9A%E5%89%8D%E5%90%91%E6%BB%A4%E6%B3%A2%EF%BC%88%E5%9B%9E%E9%A1%BE%EF%BC%89"><span class="toc-number">5.</span> <span class="toc-text">第一步：前向滤波（回顾）</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%BA%8C%E6%AD%A5%EF%BC%9A%E6%9E%84%E9%80%A0%E5%8F%8D%E5%90%91%E8%81%94%E5%90%88%E5%88%86%E5%B8%83"><span class="toc-number">6.</span> <span class="toc-text">第二步：构造反向联合分布</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%B8%89%E6%AD%A5%EF%BC%9A%E5%8F%8D%E5%90%91%E6%9D%A1%E4%BB%B6%EF%BC%88%E5%B9%B3%E6%BB%91%E5%A2%9E%E7%9B%8A%EF%BC%89"><span class="toc-number">7.</span> <span class="toc-text">第三步：反向条件（平滑增益）</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E5%9B%9B%E6%AD%A5%EF%BC%9A%E5%B9%B3%E6%BB%91%E9%80%92%E6%8E%A8%EF%BC%88%E8%BE%B9%E7%BC%98%E5%8C%96%EF%BC%89"><span class="toc-number">8.</span> <span class="toc-text">第四步：平滑递推（边缘化）</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%B9%B3%E6%BB%91%E5%9D%87%E5%80%BC"><span class="toc-number">8.1.</span> <span class="toc-text">平滑均值</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%B9%B3%E6%BB%91%E5%8D%8F%E6%96%B9%E5%B7%AE"><span class="toc-number">8.2.</span> <span class="toc-text">平滑协方差</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%86%99%E6%88%90%E6%A0%87%E5%87%86-RTS-%E5%BD%A2%E5%BC%8F"><span class="toc-number">9.</span> <span class="toc-text">写成标准 RTS 形式</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Algorithm-Rauch%E2%80%93Tung%E2%80%93Striebel-Smoother-RTS"><span class="toc-number">9.1.</span> <span class="toc-text">Algorithm: Rauch–Tung–Striebel Smoother (RTS)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%AE%8C%E6%95%B4%E7%AE%97%E6%B3%95%E6%A1%86%E5%9B%BE%EF%BC%88%E4%B8%80%E8%A1%8C%E6%B5%81%EF%BC%89"><span class="toc-number">9.2.</span> <span class="toc-text">完整算法框图（一行流）</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%B0%8F%E7%BB%93%E4%B8%8E%E7%9B%B4%E8%A7%89"><span class="toc-number">10.</span> <span class="toc-text">小结与直觉</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%9B%A0%E6%9E%9C%E9%93%BE%E8%A6%81%E5%88%86%E6%B8%85"><span class="toc-number">10.1.</span> <span class="toc-text">因果链要分清</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%92%8C%E6%BB%A4%E6%B3%A2%E5%B7%AE%E5%9C%A8%E5%93%AA%E9%87%8C"><span class="toc-number">10.2.</span> <span class="toc-text">和滤波差在哪里</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%87%A0%E4%B8%AA%E7%9B%B4%E8%A7%89"><span class="toc-number">10.3.</span> <span class="toc-text">几个直觉</span></a></li></ol></li></ol></div></div><div class="card-widget card-recent-post"><div class="item-headline"><i class="fas fa-history"></i><span>最新文章</span></div><div class="aside-list"><div class="aside-list-item"><a class="thumbnail" href="/2026/12/12/fast-lio/01.%20%E7%94%A8%E8%BD%AE%E9%80%9F%E9%87%8C%E7%A8%8B%E8%AE%A1%E5%A2%9E%E5%BC%BA%20Fast-LIO%EF%BC%9A%E9%80%80%E5%8C%96%E6%A3%80%E9%AA%8C%E3%80%81%E9%80%9F%E5%BA%A6%E8%9E%8D%E5%90%88%E4%B8%8E%E4%BD%8D%E5%A7%BF%E8%BD%AF%E7%BA%A6%E6%9D%9F/" title="用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束"><img src="/images/fast-lio/fast_lio_cover.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束"/></a><div class="content"><a class="title" href="/2026/12/12/fast-lio/01.%20%E7%94%A8%E8%BD%AE%E9%80%9F%E9%87%8C%E7%A8%8B%E8%AE%A1%E5%A2%9E%E5%BC%BA%20Fast-LIO%EF%BC%9A%E9%80%80%E5%8C%96%E6%A3%80%E9%AA%8C%E3%80%81%E9%80%9F%E5%BA%A6%E8%9E%8D%E5%90%88%E4%B8%8E%E4%BD%8D%E5%A7%BF%E8%BD%AF%E7%BA%A6%E6%9D%9F/" title="用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束">用轮速里程计增强 Fast-LIO：退化检验、速度融合与位姿软约束</a><time datetime="2026-12-12T16:00:00.000Z" title="发表于 2026-12-13 00:00:00">2026-12-13</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/" title="从贝叶斯滤波到卡尔曼平滑（RTS）"><img src="/images/cover/bayes.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="从贝叶斯滤波到卡尔曼平滑（RTS）"/></a><div class="content"><a class="title" href="/2026/08/24/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E5%B9%B3%E6%BB%91/" title="从贝叶斯滤波到卡尔曼平滑（RTS）">从贝叶斯滤波到卡尔曼平滑（RTS）</a><time datetime="2026-08-24T16:00:00.000Z" title="发表于 2026-08-25 00:00:00">2026-08-25</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/07/31/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E6%8B%93%E5%B1%95%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到拓展卡尔曼滤波"><img src="/images/cover/bayes.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="从贝叶斯滤波到拓展卡尔曼滤波"/></a><div class="content"><a class="title" href="/2026/07/31/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E6%8B%93%E5%B1%95%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到拓展卡尔曼滤波">从贝叶斯滤波到拓展卡尔曼滤波</a><time datetime="2026-07-31T16:00:00.000Z" title="发表于 2026-08-01 00:00:00">2026-08-01</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/07/10/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到线性卡尔曼滤波"><img src="/images/cover/bayes.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="从贝叶斯滤波到线性卡尔曼滤波"/></a><div class="content"><a class="title" href="/2026/07/10/%E7%8A%B6%E6%80%81%E4%BC%B0%E8%AE%A1/%E8%B4%9D%E5%8F%B6%E6%96%AF%E8%A7%92%E5%BA%A6%E6%8E%A8%E5%AF%BC%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" title="从贝叶斯滤波到线性卡尔曼滤波">从贝叶斯滤波到线性卡尔曼滤波</a><time datetime="2026-07-10T16:00:00.000Z" title="发表于 2026-07-11 00:00:00">2026-07-11</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/06/26/fast-lio/00.fast-lio%E6%BA%90%E7%A0%81%E5%AF%BC%E8%AF%BB/" title="Fast-lio源码阅读笔记"><img src="/images/fast-lio/over.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="Fast-lio源码阅读笔记"/></a><div class="content"><a class="title" href="/2026/06/26/fast-lio/00.fast-lio%E6%BA%90%E7%A0%81%E5%AF%BC%E8%AF%BB/" title="Fast-lio源码阅读笔记">Fast-lio源码阅读笔记</a><time datetime="2026-06-26T16:00:00.000Z" title="发表于 2026-06-27 00:00:00">2026-06-27</time></div></div></div></div></div></div></main><footer id="footer"><div class="footer-other"><div class="footer-copyright"><span class="copyright">&copy;&nbsp;2025 - 2026 By ToBrightMoon</span><span class="framework-info"><span>框架 </span><a target="_blank" rel="noopener" href="https://hexo.io">Hexo 7.3.0</a><span class="footer-separator">|</span><span>主题 </span><a target="_blank" rel="noopener" href="https://github.com/jerryc127/hexo-theme-butterfly">Butterfly 5.4.3</a></span></div></div></footer></div><div id="rightside"><div id="rightside-config-hide"><button id="readmode" type="button" title="阅读模式"><i class="fas fa-book-open"></i></button><button id="darkmode" type="button" title="日间和夜间模式切换"><i class="fas fa-adjust"></i></button><button id="hide-aside-btn" type="button" title="单栏和双栏切换"><i class="fas fa-arrows-alt-h"></i></button></div><div id="rightside-config-show"><button id="rightside-config" type="button" title="设置"><i class="fas fa-cog fa-spin"></i></button><button class="close" id="mobile-toc-button" type="button" title="目录"><i class="fas fa-list-ul"></i></button><button id="go-up" type="button" title="回到顶部"><span class="scroll-percent"></span><i class="fas fa-arrow-up"></i></button></div></div><div><script src="/js/utils.js"></script><script src="/js/main.js"></script><div class="js-pjax"></div><script defer="defer" id="ribbon" src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/dist/canvas-ribbon.min.js" size="150" alpha="0.6" zIndex="-1" mobile="false" data-click="false"></script><script async data-pjax src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script></div></body></html>
